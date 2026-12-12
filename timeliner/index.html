@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Timeliner: daily history puzzle</title>
-  <meta name="description" content="Twenty historical events a day. Flip them one at a time and drag each into its place on the timeline. Or play unlimited games.">
+  <meta name="description" content="Twenty historical events a day. Drag each one into its place on the timeline. Or play unlimited games.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏳</text></svg>">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=__VERSION__">
 </head>
 <body>
   <header class="top">
@@ -44,7 +44,7 @@
   <dialog id="help">
     <h2>How to play</h2>
     <p>Each game has <strong>20 historical events</strong>. The first one starts on the timeline for you.</p>
-    <p>Flip the next card, then <strong>drag it</strong> into the gap where it belongs. Earliest events go at the top. You can also tap a gap to place the card.</p>
+    <p>The next card waits at the top. <strong>Drag it</strong> into the gap where it belongs. Earliest events go at the top. You can also tap a gap to place the card.</p>
     <p>If you get it wrong, the card moves to its real place and is marked red. Place all 19 cards to finish.</p>
     <p><strong>Daily</strong>: everyone gets the same events, and a new set arrives at midnight.<br><strong>Unlimited</strong>: a fresh random set whenever you like.</p>
     <p class="muted small">Wars and other long events go by the year they began.</p>
@@ -67,6 +67,6 @@
   </dialog>
 
   <div id="toast" class="toast" role="status"></div>
-  <script src="game.js" type="module"></script>
+  <script src="game.js?v=__VERSION__" type="module"></script>
 </body>
 </html>

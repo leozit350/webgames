@@ -8,7 +8,7 @@ Small browser games, deployed with GitHub Pages. Everything is static HTML, CSS 
 
 ### Timeliner
 
-A history puzzle with 20 well-known events per game. The first one starts on the timeline. Flip the rest one at a time and drag each into its place. Wrong guesses move to the right spot and are marked red. Score out of 19, with a shareable emoji grid.
+A history puzzle with 20 well-known events per game. The first one starts on the timeline. The rest appear one at a time; drag each into its place. Wrong guesses move to the right spot and are marked red. Score out of 19, with a shareable emoji grid.
 
 Two modes:
 
@@ -64,5 +64,7 @@ python3 -m http.server 8000
 ```
 
 ## Deploy
+
+The deploy workflow replaces `__VERSION__` in the Timeliner files with the commit hash. File URLs then change on every deploy, so browsers don't keep running old cached code.
 
 In the repository settings, under Pages, set **Source** to **GitHub Actions**. Every push to `main` then deploys the site to `https://<owner>.github.io/webgames/`.

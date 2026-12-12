@@ -28,6 +28,8 @@ jobs:
           cp index.html _site/
           cp -r timeliner _site/
           touch _site/.nojekyll
+          # Cache-bust: give file URLs a per-deploy version.
+          sed -i "s/__VERSION__/${GITHUB_SHA::8}/g" _site/timeliner/index.html _site/timeliner/game.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
       - id: deployment

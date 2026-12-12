@@ -5,7 +5,7 @@ import {
   localDateString,
   puzzleNumber,
   selectEvents,
-} from "./puzzle.js";
+} from "./puzzle.js?v=__VERSION__";
 
 const $ = (sel) => document.querySelector(sel);
 const today = localDateString();
@@ -29,7 +29,7 @@ const CAT_ICON = {
 
 let pool = [];           // every event
 let byId = {};
-let state = null;        // { ids, flipped, moves: [{id, ok}] }
+let state = null;        // { ids, moves: [{id, ok}], started? }
 let drag = null;
 
 // ---------- persistence ----------
@@ -105,27 +105,23 @@ function render(justPlacedId) {
   if (isDone()) {
     deck.replaceChildren();
     hint.textContent = "";
-  } else if (!state.flipped) {
-    const left = total() - state.moves.length;
-    deck.replaceChildren(
-      el("button", { class: "flip-btn", onclick: flip }, `Flip next card (${left} left)`),
-    );
-    hint.textContent = state.moves.length === 0
-      ? "The first event is already on the timeline."
-      : "";
   } else {
+    // The next card is always face up: no flip step.
+    const left = total() - state.moves.length;
     const card = cardNode(currentEvent(), { current: true });
     card.addEventListener("pointerdown", startDrag);
     card.setAttribute("aria-label", `${currentEvent().title}. Choose a gap on the timeline.`);
     deck.replaceChildren(card);
-    hint.textContent = "Drag the card into the timeline, or tap a gap.";
+    hint.textContent = state.moves.length === 0
+      ? `Drag the card into the timeline, or tap a gap. ${left} cards to place.`
+      : `${left} card${left === 1 ? "" : "s"} left`;
   }
 
   // timeline
   const placed = placedEvents();
   const moveFor = Object.fromEntries(state.moves.map((m) => [m.id, m]));
   const tl = $("#timeline");
-  tl.classList.toggle("active", state.flipped && !isDone());
+  tl.classList.toggle("active", !isDone());
   const items = [];
   const gap = (i) => {
     const edge = i === 0 ? "Earlier" : i === placed.length ? "Later" : "Here";
@@ -134,8 +130,8 @@ function render(justPlacedId) {
         class: `gap${i === 0 || i === placed.length ? " edge" : ""}`,
         "data-index": i,
         "aria-label": `Place ${edge === "Here" ? `between ${placed[i - 1].title} and ${placed[i].title}` : edge.toLowerCase() + " than everything"}`,
-        tabindex: state.flipped && !isDone() ? 0 : -1,
-        onclick: () => state.flipped && !isDone() && place(i),
+        tabindex: isDone() ? -1 : 0,
+        onclick: () => !isDone() && place(i),
       }, el("span", { class: "label" }, edge)));
   };
   placed.forEach((e, i) => {
@@ -204,18 +200,11 @@ function toast(msg) {
 
 // ---------- actions ----------
 
-function flip() {
-  state.flipped = true;
-  saveState();
-  render();
-}
-
 function place(gapIndex) {
   const e = currentEvent();
   const years = placedEvents().map((p) => p.year);
   const ok = isCorrectGap(years, gapIndex, e.year);
   state.moves.push({ id: e.id, ok });
-  state.flipped = false;
   saveState();
   if (!ok) toast(`Not quite: ${e.title} was ${formatYear(e.year)}`);
   render(e.id);
@@ -246,7 +235,6 @@ function newUnlimitedGame() {
   const seed = `${Date.now()}-${Math.random()}`;
   state = {
     ids: selectEvents(pool, seed).map((e) => e.id),
-    flipped: false,
     moves: [],
     started: Date.now(),
   };
@@ -442,7 +430,7 @@ async function init() {
     d.addEventListener("click", (ev) => { if (ev.target === d) d.close(); });
   }
 
-  const res = await fetch("data/events.json");
+  const res = await fetch("data/events.json?v=__VERSION__");
   pool = (await res.json()).events;
   byId = Object.fromEntries(pool.map((e) => [e.id, e]));
 
@@ -451,7 +439,7 @@ async function init() {
   const valid = state?.ids?.length === CARDS_PER_GAME && state.ids.every((id) => byId[id]);
   if (!valid) {
     if (mode === "daily") {
-      state = { ids: selectEvents(pool, today).map((e) => e.id), flipped: false, moves: [] };
+      state = { ids: selectEvents(pool, today).map((e) => e.id), moves: [] };
       saveState();
     } else {
       newUnlimitedGame();

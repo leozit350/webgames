@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Timeliner: daily history puzzle</title>
+  <meta name="description" content="Eight historical events a day. Flip them one at a time and drag each into its place on the timeline.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏳</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="home" href="../" aria-label="All games">←</a>
+    <h1>Timeliner <span id="puzzle-no" class="muted"></span></h1>
+    <button id="help-btn" class="icon-btn" aria-label="How to play">?</button>
+    <button id="stats-btn" class="icon-btn" aria-label="Statistics">▤</button>
+  </header>
+
+  <main>
+    <section id="deck-area" class="deck-area" aria-live="polite">
+      <div id="progress" class="progress"></div>
+      <div id="deck" class="deck"></div>
+      <p id="hint" class="hint"></p>
+    </section>
+
+    <ol id="timeline" class="timeline" aria-label="Timeline, earliest at the top"></ol>
+
+    <section id="result" class="result" hidden>
+      <h2 id="result-title"></h2>
+      <p id="result-grid" class="grid"></p>
+      <button id="share-btn" class="primary">Share result</button>
+      <p class="muted small" id="next-in"></p>
+    </section>
+  </main>
+
+  <dialog id="help">
+    <h2>How to play</h2>
+    <p>Every day there are <strong>8 historical events</strong>. The first one starts on the timeline for you.</p>
+    <p>Flip the next card, then <strong>drag it</strong> into the gap where it belongs. Earliest events go at the top. You can also tap a gap to place the card.</p>
+    <p>If you get it wrong, the card moves to its real place and is marked red. Place all 7 cards to finish.</p>
+    <p class="muted small">Wars and other long events go by the year they began.</p>
+    <p class="muted small">Events come from Wikidata and link to Wikipedia. A new puzzle starts at midnight, your local time.</p>
+    <form method="dialog"><button class="primary">Play</button></form>
+  </dialog>
+
+  <dialog id="stats">
+    <h2>Statistics</h2>
+    <div class="stat-row">
+      <div><b id="st-played">0</b><span>Played</span></div>
+      <div><b id="st-avg">0</b><span>Avg score</span></div>
+      <div><b id="st-streak">0</b><span>Streak</span></div>
+      <div><b id="st-best">0</b><span>Best streak</span></div>
+    </div>
+    <h3>Score distribution</h3>
+    <div id="st-dist" class="dist"></div>
+    <p class="muted small">Your streak is how many days in a row you have played.</p>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="game.js" type="module"></script>
+</body>
+</html>

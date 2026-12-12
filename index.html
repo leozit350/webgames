@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Web Games</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+  <style>
+    :root { color-scheme: light dark; --bg:#f6f3ee; --card:#fff; --ink:#1f1d1a; --muted:#6d675f; --line:#d9d2c7; --accent:#2f5d8a; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#16171a; --card:#212328; --ink:#ece9e4; --muted:#9c978f; --line:#3a3c42; --accent:#7fb0e0; } }
+    body { margin:0; font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    main { max-width:640px; margin:0 auto; padding:3rem 1.25rem; }
+    h1 { margin:0 0 .25rem; }
+    p.lead { color:var(--muted); margin-top:0; }
+    ul { list-style:none; padding:0; display:grid; gap:.75rem; }
+    a.game { display:flex; gap:1rem; align-items:center; padding:1rem 1.25rem; background:var(--card); border:1px solid var(--line); border-radius:12px; color:inherit; text-decoration:none; }
+    a.game:hover { border-color:var(--accent); }
+    .icon { font-size:2rem; }
+    .game b { display:block; font-size:1.1rem; }
+    .game span { color:var(--muted); font-size:.9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Web Games</h1>
+    <p class="lead">Small daily puzzles.</p>
+    <ul>
+      <li><a class="game" href="timeliner/"><span class="icon">⏳</span><div><b>Timeliner</b><span>Put 8 historical events in order. A new set every day.</span></div></a></li>
+    </ul>
+  </main>
+</body>
+</html>

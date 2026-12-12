@@ -1,7 +1,7 @@
 // Pure puzzle logic: daily selection and helpers. No DOM access, so it can
 // be tested with Node.
 
-export const CARDS_PER_GAME = 20;
+export const CARDS_PER_GAME = 13; // 1 starts on the timeline, 12 to place
 export const EPOCH = "2026-12-12"; // puzzle #1
 // How strongly to favour popular events (0 = uniform, 1 = by pageviews).
 export const WEIGHT_POWER = 0.8;

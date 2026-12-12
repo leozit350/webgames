@@ -122,6 +122,7 @@ function render(justPlacedId) {
   const moveFor = Object.fromEntries(state.moves.map((m) => [m.id, m]));
   const tl = $("#timeline");
   tl.classList.toggle("active", !isDone());
+  tl.classList.toggle("dense", placed.length >= 8);
   const items = [];
   const gap = (i) => {
     const edge = i === 0 ? "Earlier" : i === placed.length ? "Later" : "Here";
@@ -139,6 +140,7 @@ function render(justPlacedId) {
     const m = moveFor[e.id];
     const status = m ? (m.ok ? "good" : "bad") : "anchor";
     const card = cardNode(e, { reveal: true, status });
+    if (e.desc) card.title = e.desc;
     if (e.id === justPlacedId) card.classList.add("just-placed");
     items.push(el("li", { class: `item ${status}` }, card));
   });
@@ -212,7 +214,8 @@ function place(gapIndex) {
     recordStats();
     $("#result").scrollIntoView({ block: "center", behavior: "smooth" });
   } else {
-    document.querySelector(".card.just-placed")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    document.querySelector(".card.just-placed")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
   }
 }
 
@@ -290,15 +293,23 @@ function positionGhost() {
   drag.ghost.style.top = `${drag.y - drag.dy}px`;
 }
 
+// Desktop lays the timeline out left to right; phones top to bottom.
+const horizontal = matchMedia("(min-width: 900px)");
+
 function updateOver() {
   const gaps = [...document.querySelectorAll(".gap")];
   const tlRect = $("#timeline").getBoundingClientRect();
+  const inRange = horizontal.matches
+    ? drag.y > tlRect.top - 120 && drag.y < tlRect.bottom + 80
+    : drag.y > tlRect.top - 60;
   let best = null;
-  if (drag.y > tlRect.top - 60) {
+  if (inRange) {
     let bestDist = Infinity;
     for (const g of gaps) {
       const r = g.getBoundingClientRect();
-      const d = Math.abs(drag.y - (r.top + r.height / 2));
+      const d = horizontal.matches
+        ? Math.abs(drag.x - (r.left + r.width / 2))
+        : Math.abs(drag.y - (r.top + r.height / 2));
       if (d < bestDist) { bestDist = d; best = g; }
     }
   }
@@ -309,17 +320,31 @@ function updateOver() {
   }
 }
 
-// Auto-scroll when dragging near the top or bottom of the screen.
+// Auto-scroll when dragging near the edges: the page vertically on phones,
+// the timeline sideways on desktop when it is wider than the screen.
 function dragFrame() {
   if (!drag || !drag.ghost) return;
   const edge = 70;
-  const h = window.innerHeight;
-  let dy = 0;
-  if (drag.y < edge + 50) dy = -Math.ceil((edge + 50 - drag.y) / 6);
-  else if (drag.y > h - edge) dy = Math.ceil((drag.y - (h - edge)) / 6);
-  if (dy) {
-    window.scrollBy(0, dy);
-    updateOver();
+  if (horizontal.matches) {
+    const tl = $("#timeline");
+    const r = tl.getBoundingClientRect();
+    let dx = 0;
+    if (drag.x < r.left + edge) dx = -Math.ceil((r.left + edge - drag.x) / 5);
+    else if (drag.x > r.right - edge) dx = Math.ceil((drag.x - (r.right - edge)) / 5);
+    if (dx) {
+      tl.scrollLeft += dx;
+      updateOver();
+    }
+  } else {
+    const h = window.innerHeight;
+    const top = $("#deck-area").getBoundingClientRect().bottom;
+    let dy = 0;
+    if (drag.y < top + edge) dy = -Math.ceil((top + edge - drag.y) / 6);
+    else if (drag.y > h - edge) dy = Math.ceil((drag.y - (h - edge)) / 6);
+    if (dy) {
+      window.scrollBy(0, dy);
+      updateOver();
+    }
   }
   drag.raf = requestAnimationFrame(dragFrame);
 }
@@ -447,6 +472,10 @@ async function init() {
   }
 
   render();
+  const deckArea = $("#deck-area");
+  addEventListener("scroll", () => {
+    deckArea.classList.toggle("stuck", deckArea.getBoundingClientRect().top <= 0 && scrollY > 0);
+  }, { passive: true });
   if (!localStorage.getItem("timeliner:seen-help")) {
     localStorage.setItem("timeliner:seen-help", "1");
     $("#help").showModal();

@@ -36,11 +36,12 @@ OUT = ROOT / "timeliner" / "data" / "events.json"
 OVERRIDES = HERE / "overrides.json"
 CACHE = HERE / ".cache" / "raw.json"
 VIEWS_CACHE = HERE / ".cache" / "views.json"
+DETAILS_CACHE = HERE / ".cache" / "details.json"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 
 # Minimum average daily English Wikipedia pageviews (last 60 days).
 # This keeps events that English-speaking players are likely to recognise.
-MIN_DAILY_VIEWS = 500
+MIN_DAILY_VIEWS = 300
 
 # Events lasting longer than this many years are too fuzzy to place.
 MAX_SPAN_YEARS = 30
@@ -74,6 +75,15 @@ CATEGORIES = {
     "Q273120": "protest",
     "Q124757": "riot",
     "Q13418847": "historical event",
+    "Q41397": "genocide",
+    "Q124734": "rebellion",
+    "Q852190": "shipwreck",
+    "Q891854": "bombing",
+    "Q4688003": "bombing",
+    "Q750215": "massacre",
+    "Q1371150": "hostage crisis",
+    "Q752783": "spaceflight",
+    "Q8016240": "trial",
 }
 
 # Date of an event, in order of preference: start time, point in time,
@@ -165,13 +175,19 @@ def parse_year(value: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def _gives_away(text: str, year: int) -> bool:
-    """True if text contains the year (or something close to it)."""
+def _gives_away(text: str, year: int, strict: bool = False) -> bool:
+    """True if text contains the year (or something close to it).
+
+    strict also rejects decades and any number within 60 years of the event.
+    """
     if CENTURY.search(text):
+        return True
+    near = 60 if strict else 10
+    if strict and re.search(r"\b\d{2,4}s\b", text):
         return True
     for m in NUMBER.finditer(text):
         n = int(m.group(1))
-        if abs(n - year) <= 10 or (year <= 0 and abs(n - (1 - year)) <= 10):
+        if abs(n - year) <= near or (year <= 0 and abs(n - (1 - year)) <= near):
             return True
     return False
 
@@ -265,12 +281,158 @@ def _fetch_view_batches(todo: list[str], cache: dict[str, int]) -> None:
         time.sleep(1)
 
 
+MONTH = (
+    r"(?:January|February|March|April|May|June|July|August|September|"
+    r"October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?"
+)
+ERA = r"(?:\s*(?:BC|BCE|AD|CE)\b)?"
+WEEKDAY = r"(?:(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+)?"
+# A year: not part of a bigger number such as "8,000", not a day before a month.
+YEAR = rf"(?:AD\s+)?(?<![\d,.])\d{{1,4}}(?!\d|,\d|\s+{MONTH})" + ERA
+DAY_MONTH = rf"{WEEKDAY}(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}|{MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?)"
+DATE = rf"(?:(?:early|mid|late)[- ]?)?(?:{DAY_MONTH},?\s*|{MONTH}\s+)?{YEAR}"
+SPAN_START = rf"(?:{DATE}|{DAY_MONTH}|{MONTH}|{YEAR})"
+DATE_RANGE = rf"{SPAN_START}(?:\s*(?:–|-|to|and|until|through)\s*{SPAN_START})*"
+PREP = r"(?:on|in|from|between|during|by|since|until|of|around|circa|c\.|commenced|began|beginning|starting|ending)"
+DATE_PHRASES = [
+    re.compile(r"\s*\([^()]*\)"),  # parentheticals: dates, pronunciations
+    re.compile(r"\b(?:in\s+)?the\s+(?:early\s+|late\s+)?(?:morning|evening|night|afternoon)\s+of\s+", re.I),
+    # clock times: "At about 11:30 a.m. local time,"
+    re.compile(r"\b(?:at\s+)?(?:about\s+|around\s+|approximately\s+)?\d{1,2}[:.]\d{2}\s*(?:a\.m\.|p\.m\.|am\b|pm\b)?(?:\s*\([^)]*\))?(?:\s+[A-Z]{2,4}\b)?(?:\s+local\s+time)?,?"),
+    # alternative names: ", also known as the Kargil conflict," (possibly a list)
+    re.compile(r",\s*\b(?:also|or simply|sometimes|commonly|officially|formally)\s+(?:known|called|referred to|named)\b[^.;]*?,\s*(?=(?:was|were|is|are|began|took|occurred)\b)", re.I),
+    re.compile(r",?\s*\b(?:also|or simply|or|sometimes|commonly|officially|formally)\s+(?:known|called|referred to|named)\s+(?:as\s+)?[^,.;]*(?:,|(?=\s+(?:was|were|is|are)\b))", re.I),
+    re.compile(rf",?\s*\b{PREP}\s+(?:the\s+)?(?:years?\s+)?{DATE_RANGE}(?=[\s,.;:]|$),?", re.I),
+    re.compile(rf",?\s*\b(?:in|during|of|from)\s+(?:the\s+)?(?:early|mid|late|first|second)?[- ]?(?:\d{{1,2}}(?:st|nd|rd|th)|\d{{2,4}}s)(?:\s+century)?{ERA}\b,?", re.I),
+    # any remaining full date or bare year-like number next to a month
+    re.compile(rf"\s*\b(?:{DAY_MONTH},?\s*{YEAR}|{MONTH}\s+{YEAR})\b,?", re.I),
+    re.compile(rf"^{WEEKDAY}(?:{DAY_MONTH}),?\s*", re.I),
+]
+LEAD_SUBJECT = re.compile(r"^.{0,120}?\b(?:was|were|is|are)\s+(?=(?:a|an|the|one)\b)", re.I)
+MAX_DESC = 150
+DANGLING = {
+    "that", "which", "who", "took", "place", "occurring", "occurred", "commenced",
+    "began", "beginning", "to", "from", "and", "on", "in", "lasting", "between",
+    "of", "the", "until", "during", "was", "were", "is", "it", "by", "at",
+    "lasted", "struck", "early", "late", "mid", "around", "since",
+}
+
+
+def fetch_details(titles: list[str], refresh: bool) -> dict[str, dict]:
+    """English Wikipedia intro sentence, short description and lead image."""
+    cache = {} if refresh or not DETAILS_CACHE.exists() else json.loads(DETAILS_CACHE.read_text())
+    todo = sorted({t for t in titles if t not in cache})
+    for i in range(0, len(todo), 20):  # the extracts API allows 20 intros a call
+        batch = todo[i : i + 20]
+        params = {
+            "action": "query", "format": "json", "formatversion": "2",
+            "prop": "extracts|description|pageimages",
+            "exintro": "1", "explaintext": "1", "exsentences": "2", "exlimit": "20",
+            "piprop": "thumbnail", "pithumbsize": "320", "pilimit": "20",
+            "redirects": "1", "titles": "|".join(batch),
+        }
+        url = WIKI_API + "?" + urllib.parse.urlencode(params)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        data = None
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as resp:
+                    data = json.load(resp)
+                break
+            except Exception as exc:  # noqa: BLE001
+                print(f"  details batch failed ({exc}); retrying", file=sys.stderr)
+                time.sleep(2 ** attempt)
+        if data is None:
+            continue
+        q = data.get("query", {})
+        back = {}
+        for m in q.get("normalized", []) + q.get("redirects", []):
+            back[m["to"]] = back.get(m["from"], m["from"])
+        for page in q.get("pages", []):
+            name = page["title"]
+            while name in back and name not in batch:
+                name = back[name]
+            cache[name] = {
+                "extract": page.get("extract") or "",
+                "shortdesc": page.get("description") or "",
+                "thumb": (page.get("thumbnail") or {}).get("source"),
+            }
+        print(f"  details {min(i + 20, len(todo))}/{len(todo)}", file=sys.stderr)
+        time.sleep(0.5)
+    DETAILS_CACHE.parent.mkdir(parents=True, exist_ok=True)
+    DETAILS_CACHE.write_text(json.dumps(cache))
+    return cache
+
+
+def _first_sentence(text: str) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    # a full stop that ends a sentence, not "U.S." / "a.m." / "St." / "Dr."
+    m = re.search(
+        r"(?<!\b[A-Z])(?<!\.[A-Za-z])(?<!\bSt)(?<!\bMr)(?<!\bDr)(?<!\bvs)\.\s+(?=[A-Z])", text
+    )
+    return text[: m.start() + 1] if m else text
+
+
+def _shorten(text: str, limit: int = MAX_DESC) -> str:
+    text = text.rstrip(" .")
+    if len(text) <= limit:
+        return text
+    cut = max(text.rfind(",", 0, limit), text.rfind(";", 0, limit))
+    if cut >= limit * 0.55:
+        return text[:cut]
+    return text[: text.rfind(" ", 0, limit - 1)].rstrip(" ,;") + "…"
+
+
+def desc_from_extract(extract: str, year: int, title: str = "") -> str | None:
+    """Turn a Wikipedia intro into a short description with the date removed."""
+    text = _first_sentence(extract)
+    # Keep the event's own name intact ("Coup of 18 Brumaire").
+    if title and re.search(r"\d", title) and title in text:
+        text = text.replace(title, "\x00")
+    for pat in DATE_PHRASES:
+        text = pat.sub(" ", text)
+    text = text.replace("\x00", title)
+    # The event's own year anywhere else ("a 1921 insurrection").
+    y = str(year) if year > 0 else f"{1 - year} BC"
+    text = re.sub(rf"\b(?:in |of |on )?{re.escape(y)}\b", " ", text)
+    text = re.sub(r"\s+([,.;:])", r"\1", re.sub(r"\s{2,}", " ", text)).strip(" ,;")
+    text = re.sub(r",\s*,", ",", text)
+    text = LEAD_SUBJECT.sub("", text, count=1)
+    # "a insurrection" -> "an insurrection" (but not "an European")
+    text = re.sub(r"\b([Aa]) (?=[aeiouAEIOU])(?!Eu|eu|Uni|uni|Use|use|One|one|Uk)", r"\1n ", text)
+    # Drop dangling words left where a date clause was cut off.
+    words = text.rstrip(" ,;.").split()
+    while words and words[-1].lower().strip(",") in DANGLING:
+        words.pop()
+    text = " ".join(words).rstrip(" ,;:")
+    text = re.sub(r"^(?:On|In|During|From),?\s+", "", text)
+    if not text:
+        return None
+    text = _shorten(text[0].upper() + text[1:])
+    if len(text) < 25 or _gives_away(text, year, strict=True):
+        return None
+    return text
+
+
+def best_desc(
+    candidates: list[str | None], extract: str, year: int, title: str = ""
+) -> str | None:
+    """Prefer a clean, informative short description; else use the intro."""
+    for c in candidates:
+        d = clean_desc(c, year)
+        if d and len(d) >= 30:
+            return _shorten(d)
+    return desc_from_extract(extract, year, title) or next(
+        (clean_desc(c, year) for c in candidates if clean_desc(c, year)), None
+    )
+
+
 def fetch_raw(min_links: int) -> dict[str, list[dict]]:
     raw = {}
     for cls, cat in CATEGORIES.items():
         print(f"{cat} ({cls})...", file=sys.stderr)
-        raw[cat] = run_query(QUERY % {"cls": cls, "min": min_links})
-        print(f"  {len(raw[cat])} rows", file=sys.stderr)
+        raw[cls] = run_query(QUERY % {"cls": cls, "min": min_links})
+        print(f"  {len(raw[cls])} rows", file=sys.stderr)
         time.sleep(1)
     titles = list(load_overrides().get("include", {}))
     if titles:
@@ -303,7 +465,8 @@ def main() -> None:
     raw = json.loads(CACHE.read_text()) if args.cached else fetch_raw(args.min_sitelinks)
 
     items: dict[str, dict] = {}
-    for cat, rows in raw.items():
+    for key, rows in raw.items():
+        cat = CATEGORIES.get(key, key)
         for r in rows:
             if cat != INCLUDED and int(r["links"]["value"]) < args.min_sitelinks:
                 continue
@@ -363,7 +526,7 @@ def main() -> None:
             {
                 "id": it["id"],
                 "title": title,
-                "desc": clean_desc(it["desc"], year),
+                "desc": None,  # filled in from Wikipedia below
                 "year": year,
                 "end": end if end is not None and end > year else None,
                 "pop": it["links"],
@@ -400,6 +563,27 @@ def main() -> None:
         if len(original) == 1:
             kept.extend(original)
         dropped["duplicate title"] += len(group) - (len(original) == 1)
+    events = kept
+
+    # Every card needs a description and an image. Use Wikidata's where they
+    # are good, otherwise the Wikipedia article's short description, intro
+    # sentence (with dates removed) and lead image. Drop what's still missing.
+    details = fetch_details([items[e["id"]]["title"] for e in events], refresh=not args.cached)
+    descs = overrides.get("descriptions", {})
+    kept = []
+    for e in events:
+        it = items[e["id"]]
+        d = details.get(it["title"], {})
+        e["desc"] = descs.get(e["id"]) or best_desc(
+            [it["desc"], d.get("shortdesc")], d.get("extract", ""), e["year"], it["title"]
+        )
+        e["img"] = d.get("thumb") or e["img"]
+        if not e["desc"]:
+            dropped["no usable description"] += 1
+        elif not e["img"]:
+            dropped["no image"] += 1
+        else:
+            kept.append(e)
     events = kept
 
     events.sort(key=lambda e: (e["year"], e["id"]))

@@ -48,23 +48,34 @@ export function puzzleNumber(dateStr) {
  *  - no more than half the events from 1900 onwards
  * Popular events (more English Wikipedia pageviews) are picked more often.
  */
-export function selectEvents(events, seed, n = CARDS_PER_GAME) {
+export function selectEvents(events, seed, n = CARDS_PER_GAME, exclude = null) {
+  if (exclude && exclude.size) {
+    const fresh = events.filter((e) => !exclude.has(e.id));
+    // Only skip seen events while enough fresh ones remain to deal a game.
+    if (fresh.length >= n * 2) events = fresh;
+  }
   const rng = mulberry32(hashString("timeliner|" + seed));
   const levels = [
     { minGap: 3, maxPerCat: Math.ceil(n / 4), maxModern: Math.ceil(n / 2) },
     { minGap: 2, maxPerCat: Math.ceil(n / 3), maxModern: Math.ceil(n * 0.65) },
     { minGap: 1, maxPerCat: n, maxModern: n },
   ];
-  const weights = events.map((e) => Math.pow(Math.max(e.views || 1, 1), WEIGHT_POWER));
-  const total = weights.reduce((a, b) => a + b, 0);
-
+  // Cumulative weights + binary search: fast even for a pool of thousands.
+  const cumulative = [];
+  let total = 0;
+  for (const e of events) {
+    total += Math.pow(Math.max(e.views || 1, 1), WEIGHT_POWER);
+    cumulative.push(total);
+  }
   const pickIndex = () => {
-    let r = rng() * total;
-    for (let i = 0; i < weights.length; i++) {
-      r -= weights[i];
-      if (r <= 0) return i;
+    const r = rng() * total;
+    let lo = 0, hi = cumulative.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cumulative[mid] < r) lo = mid + 1;
+      else hi = mid;
     }
-    return weights.length - 1;
+    return lo;
   };
 
   for (const lvl of levels) {

@@ -16,6 +16,8 @@ const mode = new URLSearchParams(location.search).get("mode") === "unlimited"
   : "daily";
 const STATE_KEY = mode === "daily" ? `timeliner:day:${today}` : "timeliner:unlimited";
 const STATS_KEY = mode === "daily" ? "timeliner:stats:daily" : "timeliner:stats:unlimited";
+// Every event you have been shown, in either mode. Unlimited games avoid these.
+const SEEN_KEY = "timeliner:seen";
 
 const CAT_ICON = {
   battle: "⚔️", siege: "🏰", war: "🎖️", revolution: "✊", coup: "🏛️",
@@ -63,13 +65,19 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+function wikiUrl(e) {
+  return e.wiki.startsWith("http")
+    ? e.wiki
+    : `https://en.wikipedia.org/wiki/${encodeURIComponent(e.wiki).replace(/%2F/g, "/")}`;
+}
+
 function cardNode(e, { reveal, status, current } = {}) {
   const thumb = el("div", { class: "thumb", "aria-hidden": "true" });
   if (e.img) thumb.style.backgroundImage = `url("${e.img}")`;
   else thumb.textContent = CAT_ICON[e.cat] || "📅";
 
   const title = reveal
-    ? el("a", { class: "title", href: e.wiki, target: "_blank", rel: "noopener" }, e.title)
+    ? el("a", { class: "title", href: wikiUrl(e), target: "_blank", rel: "noopener" }, e.title)
     : el("div", { class: "title" }, e.title);
 
   const yearText = reveal ? formatYear(e.year) : "?";
@@ -207,6 +215,7 @@ function place(gapIndex) {
   const years = placedEvents().map((p) => p.year);
   const ok = isCorrectGap(years, gapIndex, e.year);
   state.moves.push({ id: e.id, ok });
+  markSeen([e.id]);
   saveState();
   if (!ok) toast(`Not quite: ${e.title} was ${formatYear(e.year)}`);
   render(e.id);
@@ -234,13 +243,33 @@ function recordStats() {
   }
 }
 
+function loadSeen() {
+  return new Set(loadJSON(SEEN_KEY, []));
+}
+
+function markSeen(ids) {
+  const seen = loadSeen();
+  const before = seen.size;
+  ids.forEach((id) => seen.add(id));
+  if (seen.size !== before) localStorage.setItem(SEEN_KEY, JSON.stringify([...seen]));
+}
+
 function newUnlimitedGame() {
   const seed = `${Date.now()}-${Math.random()}`;
+  let seen = loadSeen();
+  const unseen = pool.filter((e) => !seen.has(e.id)).length;
+  if (unseen < CARDS_PER_GAME * 2) {
+    // Seen (nearly) everything: start the cycle again.
+    localStorage.removeItem(SEEN_KEY);
+    seen = new Set();
+    toast(`You've seen all ${pool.length} events! Starting a new cycle.`);
+  }
   state = {
-    ids: selectEvents(pool, seed).map((e) => e.id),
+    ids: selectEvents(pool, seed, CARDS_PER_GAME, seen).map((e) => e.id),
     moves: [],
     started: Date.now(),
   };
+  markSeen([state.ids[0]]);
   saveState();
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -402,6 +431,8 @@ function openStats() {
     $("#st-fourth").textContent = games.length
       ? Math.max(...games.map((g) => g.score))
       : "–";
+    $("#st-seen").textContent =
+      `You've seen ${loadSeen().size} of ${pool.length} events. New games skip the ones you've seen.`;
     $("#st-third-label").textContent = "Perfect";
     $("#st-fourth-label").textContent = "Best score";
   }
@@ -466,6 +497,7 @@ async function init() {
     if (mode === "daily") {
       state = { ids: selectEvents(pool, today).map((e) => e.id), moves: [] };
       saveState();
+      markSeen([state.ids[0]]);
     } else {
       newUnlimitedGame();
     }

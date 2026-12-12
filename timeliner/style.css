@@ -71,6 +71,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .modes a { flex: 1; text-align: center; }
 }
 body[data-mode="unlimited"] .daily-only { display: none; }
+body[data-mode="daily"] .unlimited-only { display: none; }
 .icon-btn {
   width: 2.2rem; height: 2.2rem; border-radius: 50%;
   border: 1px solid var(--line); background: var(--surface);

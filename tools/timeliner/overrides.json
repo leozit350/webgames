@@ -54,7 +54,10 @@
     "Q170413": "Sputnik programme: list item",
     "Q1413732": "Kashmir conflict: ongoing, no clear date",
     "Q169072": "Colombian conflict: decades long",
-    "Q610272": "Geneva Convention: ambiguous with the later conventions"
+    "Q610272": "Geneva Convention: ambiguous with the later conventions",
+    "Q4017500": "wrestling title, not an event",
+    "Q863105": "wrestling title, not an event",
+    "Q107602": "user-interface element, not an event"
   },
   "titles": {
     "Q178275": "Spanish flu pandemic",

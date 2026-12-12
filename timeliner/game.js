@@ -1,16 +1,21 @@
 import {
-  CARDS_PER_DAY,
+  CARDS_PER_GAME,
   formatYear,
   isCorrectGap,
   localDateString,
   puzzleNumber,
-  selectDaily,
+  selectEvents,
 } from "./puzzle.js";
 
 const $ = (sel) => document.querySelector(sel);
 const today = localDateString();
-const STATE_KEY = `timeliner:day:${today}`;
-const STATS_KEY = "timeliner:stats";
+// "daily": everyone gets the same events each day.
+// "unlimited": a fresh random set whenever you like.
+const mode = new URLSearchParams(location.search).get("mode") === "unlimited"
+  ? "unlimited"
+  : "daily";
+const STATE_KEY = mode === "daily" ? `timeliner:day:${today}` : "timeliner:unlimited";
+const STATS_KEY = mode === "daily" ? "timeliner:stats:daily" : "timeliner:stats:unlimited";
 
 const CAT_ICON = {
   battle: "⚔️", siege: "🏰", war: "🎖️", revolution: "✊", coup: "🏛️",
@@ -22,7 +27,7 @@ const CAT_ICON = {
   riot: "📣", "historical event": "📅",
 };
 
-let events = [];         // today's 8 events, in deal order
+let pool = [];           // every event
 let byId = {};
 let state = null;        // { ids, flipped, moves: [{id, ok}] }
 let drag = null;
@@ -40,7 +45,8 @@ const anchor = () => byId[state.ids[0]];
 const placedEvents = () => [anchor(), ...state.moves.map((m) => byId[m.id])]
   .sort((a, b) => a.year - b.year);
 const currentEvent = () => byId[state.ids[state.moves.length + 1]];
-const isDone = () => state.moves.length === CARDS_PER_DAY - 1;
+const total = () => state.ids.length - 1; // cards to place (first is free)
+const isDone = () => state.moves.length === total();
 const score = () => state.moves.filter((m) => m.ok).length;
 
 // ---------- rendering ----------
@@ -84,7 +90,7 @@ function cardNode(e, { reveal, status, current } = {}) {
 function render(justPlacedId) {
   // progress pips
   $("#progress").replaceChildren(
-    ...Array.from({ length: CARDS_PER_DAY - 1 }, (_, i) => {
+    ...Array.from({ length: total() }, (_, i) => {
       const m = state.moves[i];
       const cls = m ? (m.ok ? "good" : "bad") : i === state.moves.length && !isDone() ? "now" : "";
       return el("i", { class: cls });
@@ -94,12 +100,13 @@ function render(justPlacedId) {
   // deck
   const deck = $("#deck");
   const hint = $("#hint");
+  $("#deck-area").hidden = isDone();
+  $("#result").hidden = !isDone();
   if (isDone()) {
     deck.replaceChildren();
     hint.textContent = "";
-    $("#deck-area").hidden = true;
   } else if (!state.flipped) {
-    const left = CARDS_PER_DAY - 1 - state.moves.length;
+    const left = total() - state.moves.length;
     deck.replaceChildren(
       el("button", { class: "flip-btn", onclick: flip }, `Flip next card (${left} left)`),
     );
@@ -146,19 +153,38 @@ function render(justPlacedId) {
   if (isDone()) showResult();
 }
 
+function emojiGrid() {
+  const squares = state.moves.map((m) => (m.ok ? "🟩" : "🟥"));
+  const rows = [];
+  for (let i = 0; i < squares.length; i += 10) rows.push(squares.slice(i, i + 10).join(""));
+  return rows.join("\n");
+}
+
 function shareText() {
-  const grid = state.moves.map((m) => (m.ok ? "🟩" : "🟥")).join("");
-  return `Timeliner #${puzzleNumber(today)} ${score()}/${CARDS_PER_DAY - 1}\n${grid}\n${location.href.split("#")[0].split("?")[0]}`;
+  const label = mode === "daily" ? `Timeliner #${puzzleNumber(today)}` : "Timeliner Unlimited";
+  const url = location.href.split("#")[0];
+  return `${label} ${score()}/${total()}\n${emojiGrid()}\n${url}`;
+}
+
+function verdict(s, max) {
+  const r = s / max;
+  if (r === 1) return "Perfect timeline!";
+  if (r >= 0.9) return "So close to perfect!";
+  if (r >= 0.75) return "Great work!";
+  if (r >= 0.6) return "Solid.";
+  if (r >= 0.4) return "Not bad.";
+  if (r >= 0.2) return "A start!";
+  return "Rough day for history.";
 }
 
 function showResult() {
   const s = score();
-  const max = CARDS_PER_DAY - 1;
-  const words = ["Rough day for history.", "A start!", "Not bad.", "Getting there.", "Solid.", "Great work!", "So close to perfect!", "Perfect timeline!"];
-  $("#result-title").textContent = `${s}/${max}: ${words[s]}`;
-  $("#result-grid").textContent = state.moves.map((m) => (m.ok ? "🟩" : "🟥")).join("");
+  $("#result-title").textContent = `${s}/${total()}: ${verdict(s, total())}`;
+  $("#result-grid").textContent = emojiGrid();
   $("#result").hidden = false;
-  updateCountdown();
+  $("#new-game-btn").hidden = mode !== "unlimited";
+  $("#next-in").hidden = mode !== "daily";
+  if (mode === "daily") updateCountdown();
 }
 
 function updateCountdown() {
@@ -193,14 +219,40 @@ function place(gapIndex) {
   saveState();
   if (!ok) toast(`Not quite: ${e.title} was ${formatYear(e.year)}`);
   render(e.id);
-  document.querySelector(".card.just-placed")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  if (isDone()) recordStats();
+  if (isDone()) {
+    recordStats();
+    $("#result").scrollIntoView({ block: "center", behavior: "smooth" });
+  } else {
+    document.querySelector(".card.just-placed")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+// Stats: { games: [{ key, score, total }] }. For daily games the key is the
+// date, so replaying a day can't count twice.
+function loadStats() {
+  return loadJSON(STATS_KEY, { games: [] });
 }
 
 function recordStats() {
-  const stats = loadJSON(STATS_KEY, { history: {} });
-  stats.history[today] = score();
-  localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  const stats = loadStats();
+  const key = mode === "daily" ? today : String(state.started);
+  if (!stats.games.some((g) => g.key === key)) {
+    stats.games.push({ key, score: score(), total: total() });
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  }
+}
+
+function newUnlimitedGame() {
+  const seed = `${Date.now()}-${Math.random()}`;
+  state = {
+    ids: selectEvents(pool, seed).map((e) => e.id),
+    flipped: false,
+    moves: [],
+    started: Date.now(),
+  };
+  saveState();
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // ---------- drag and drop ----------
@@ -310,38 +362,54 @@ function cancelDrag() { cleanupDrag(); }
 // ---------- dialogs ----------
 
 function openStats() {
-  const stats = loadJSON(STATS_KEY, { history: {} });
-  const days = Object.keys(stats.history).sort();
-  const scores = days.map((d) => stats.history[d]);
-  $("#st-played").textContent = days.length;
-  $("#st-avg").textContent = scores.length
-    ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1)
-    : "0";
+  const games = loadStats().games;
+  const pct = (g) => g.score / g.total;
+  $("#stats-title").textContent = mode === "daily" ? "Daily statistics" : "Unlimited statistics";
+  $("#st-played").textContent = games.length;
+  $("#st-avg").textContent = games.length
+    ? `${Math.round((games.reduce((a, g) => a + pct(g), 0) / games.length) * 100)}%`
+    : "–";
 
-  // streaks of consecutive days played
-  let best = 0, run = 0, prev = null;
-  for (const d of days) {
-    const t = Date.parse(d + "T00:00:00Z");
-    run = prev !== null && t - prev === 86400000 ? run + 1 : 1;
-    best = Math.max(best, run);
-    prev = t;
+  if (mode === "daily") {
+    // streaks of consecutive days played
+    const days = games.map((g) => Date.parse(g.key + "T00:00:00Z")).sort((a, b) => a - b);
+    let best = 0, run = 0, prev = null;
+    for (const t of days) {
+      run = prev !== null && t - prev === 86400000 ? run + 1 : 1;
+      best = Math.max(best, run);
+      prev = t;
+    }
+    const todayT = Date.parse(today + "T00:00:00Z");
+    $("#st-third").textContent = prev !== null && todayT - prev <= 86400000 ? run : 0;
+    $("#st-fourth").textContent = best;
+    $("#st-third-label").textContent = "Streak";
+    $("#st-fourth-label").textContent = "Best streak";
+  } else {
+    $("#st-third").textContent = games.filter((g) => g.score === g.total).length;
+    $("#st-fourth").textContent = games.length
+      ? Math.max(...games.map((g) => g.score))
+      : "–";
+    $("#st-third-label").textContent = "Perfect";
+    $("#st-fourth-label").textContent = "Best score";
   }
-  const lastT = prev;
-  const todayT = Date.parse(today + "T00:00:00Z");
-  const current = lastT !== null && todayT - lastT <= 86400000 ? run : 0;
-  $("#st-streak").textContent = current;
-  $("#st-best").textContent = best;
 
-  const max = CARDS_PER_DAY - 1;
-  const counts = Array(max + 1).fill(0);
-  scores.forEach((s) => counts[s]++);
+  const buckets = [
+    ["100%", (r) => r === 1],
+    ["90–99%", (r) => r >= 0.9 && r < 1],
+    ["75–89%", (r) => r >= 0.75 && r < 0.9],
+    ["50–74%", (r) => r >= 0.5 && r < 0.75],
+    ["Under 50%", (r) => r < 0.5],
+  ];
+  const counts = buckets.map(([, test]) => games.filter((g) => test(pct(g))).length);
   const top = Math.max(1, ...counts);
+  const last = games.at(-1);
   $("#st-dist").replaceChildren(
-    ...counts.map((c, s) => el("div", {}, el("span", {}, String(s)),
+    ...buckets.map(([label, test], i) => el("div", {},
+      el("span", { class: "bucket" }, label),
       el("span", {
-        class: `bar${stats.history[today] === s ? " today" : ""}`,
-        style: `width:${Math.max(8, (c / top) * 100)}%`,
-      }, String(c)))).reverse(),
+        class: `bar${last && isDone() && test(pct(last)) ? " today" : ""}`,
+        style: `width:${Math.max(8, (counts[i] / top) * 100)}%`,
+      }, String(counts[i])))),
   );
   $("#stats").showModal();
 }
@@ -363,39 +431,47 @@ async function share() {
 // ---------- boot ----------
 
 async function init() {
-  $("#puzzle-no").textContent = `#${puzzleNumber(today)}`;
+  document.body.dataset.mode = mode;
+  $(`#tab-${mode}`).setAttribute("aria-current", "page");
+  $("#puzzle-no").textContent = mode === "daily" ? `#${puzzleNumber(today)}` : "";
   $("#help-btn").addEventListener("click", () => $("#help").showModal());
   $("#stats-btn").addEventListener("click", openStats);
   $("#share-btn").addEventListener("click", share);
+  $("#new-game-btn").addEventListener("click", newUnlimitedGame);
   for (const d of document.querySelectorAll("dialog")) {
     d.addEventListener("click", (ev) => { if (ev.target === d) d.close(); });
   }
 
   const res = await fetch("data/events.json");
-  const pool = (await res.json()).events;
-  const poolById = Object.fromEntries(pool.map((e) => [e.id, e]));
+  pool = (await res.json()).events;
+  byId = Object.fromEntries(pool.map((e) => [e.id, e]));
 
   state = loadJSON(STATE_KEY, null);
-  // Reuse the saved deal if the event pool still has every card in it.
-  if (!state || !state.ids?.every((id) => poolById[id])) {
-    state = { ids: selectDaily(pool, today).map((e) => e.id), flipped: false, moves: [] };
-    saveState();
+  // Reuse the saved game if it is still valid for the current pool and size.
+  const valid = state?.ids?.length === CARDS_PER_GAME && state.ids.every((id) => byId[id]);
+  if (!valid) {
+    if (mode === "daily") {
+      state = { ids: selectEvents(pool, today).map((e) => e.id), flipped: false, moves: [] };
+      saveState();
+    } else {
+      newUnlimitedGame();
+    }
   }
-  events = state.ids.map((id) => poolById[id]);
-  byId = Object.fromEntries(events.map((e) => [e.id, e]));
 
   render();
   if (!localStorage.getItem("timeliner:seen-help")) {
     localStorage.setItem("timeliner:seen-help", "1");
     $("#help").showModal();
   }
-  setInterval(() => {
-    if (localDateString() !== today) location.reload();
-    else if (isDone()) updateCountdown();
-  }, 60000);
+  if (mode === "daily") {
+    setInterval(() => {
+      if (localDateString() !== today) location.reload();
+      else if (isDone()) updateCountdown();
+    }, 60000);
+  }
 }
 
 init().catch((err) => {
   console.error(err);
-  $("#hint").textContent = "Couldn't load today's events. Please refresh.";
+  $("#hint").textContent = "Couldn't load the events. Please refresh.";
 });

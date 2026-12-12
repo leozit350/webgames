@@ -8,10 +8,13 @@ Small browser games, deployed with GitHub Pages. Everything is static HTML, CSS 
 
 ### Timeliner
 
-A daily history puzzle. Each day there are 8 well-known events. The first one starts on the timeline. Flip the rest one at a time and drag each into its place. Wrong guesses move to the right spot and are marked red. Score out of 7, with a shareable emoji grid.
+A history puzzle with 20 well-known events per game. The first one starts on the timeline. Flip the rest one at a time and drag each into its place. Wrong guesses move to the right spot and are marked red. Score out of 19, with a shareable emoji grid.
 
-- Everyone gets the same 8 events on a given date (local time). The pick uses a seeded random generator and favours more popular events.
-- Progress and stats are kept in `localStorage`.
+Two modes:
+
+- **Daily**: everyone gets the same 20 events on a given date (local time). The pick uses a seeded random generator and favours more popular events.
+- **Unlimited** (`timeliner/?mode=unlimited`): a fresh random set whenever you like, with its own stats.
+- Progress and stats for each mode are kept in `localStorage`.
 - Wars and other long events are ordered by the year they began.
 
 ## Layout
@@ -21,7 +24,7 @@ index.html                     landing page listing the games
 timeliner/                     the game (served as-is)
   index.html, style.css
   game.js                      UI, drag and drop, stats
-  puzzle.js                    daily selection and rules (no DOM, testable with Node)
+  puzzle.js                    event selection and rules (no DOM, testable with Node)
   data/events.json             the event pool (generated)
 tools/timeliner/
   build_events.py              builds data/events.json from Wikidata

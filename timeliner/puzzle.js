@@ -1,7 +1,7 @@
 // Pure puzzle logic: daily selection and helpers. No DOM access, so it can
 // be tested with Node.
 
-export const CARDS_PER_DAY = 8;
+export const CARDS_PER_GAME = 20;
 export const EPOCH = "2026-12-12"; // puzzle #1
 // How strongly to favour popular events (0 = uniform, 1 = by pageviews).
 export const WEIGHT_POWER = 0.8;
@@ -40,19 +40,20 @@ export function puzzleNumber(dateStr) {
 }
 
 /**
- * Pick the day's events. Constraints, relaxed step by step if the pool
+ * Pick a game's events from a seed (the date for the daily puzzle, a random
+ * string for unlimited games). Constraints, relaxed step by step if the pool
  * can't satisfy them:
  *  - years at least `minGap` apart, so there are no near-ties
- *  - no more than `maxPerCat` of a category (e.g. not 8 battles)
- *  - no more than `maxModern` events from 1900 onwards
+ *  - no more than a share of any one category (e.g. not all battles)
+ *  - no more than half the events from 1900 onwards
  * Popular events (more English Wikipedia pageviews) are picked more often.
  */
-export function selectDaily(events, dateStr, n = CARDS_PER_DAY) {
-  const rng = mulberry32(hashString("timeliner|" + dateStr));
+export function selectEvents(events, seed, n = CARDS_PER_GAME) {
+  const rng = mulberry32(hashString("timeliner|" + seed));
   const levels = [
-    { minGap: 3, maxPerCat: 2, maxModern: 4 },
-    { minGap: 2, maxPerCat: 3, maxModern: 5 },
-    { minGap: 1, maxPerCat: 8, maxModern: 8 },
+    { minGap: 3, maxPerCat: Math.ceil(n / 4), maxModern: Math.ceil(n / 2) },
+    { minGap: 2, maxPerCat: Math.ceil(n / 3), maxModern: Math.ceil(n * 0.65) },
+    { minGap: 1, maxPerCat: n, maxModern: n },
   ];
   const weights = events.map((e) => Math.pow(Math.max(e.views || 1, 1), WEIGHT_POWER));
   const total = weights.reduce((a, b) => a + b, 0);
@@ -71,7 +72,7 @@ export function selectDaily(events, dateStr, n = CARDS_PER_DAY) {
     const used = new Set();
     const perCat = {};
     let modern = 0;
-    for (let tries = 0; tries < 4000 && picked.length < n; tries++) {
+    for (let tries = 0; tries < 20000 && picked.length < n; tries++) {
       const i = pickIndex();
       if (used.has(i)) continue;
       const e = events[i];

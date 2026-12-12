@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Timeliner: daily history puzzle</title>
-  <meta name="description" content="Eight historical events a day. Flip them one at a time and drag each into its place on the timeline.">
+  <meta name="description" content="Twenty historical events a day. Flip them one at a time and drag each into its place on the timeline. Or play unlimited games.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⏳</text></svg>">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,6 +12,10 @@
   <header class="top">
     <a class="home" href="../" aria-label="All games">←</a>
     <h1>Timeliner <span id="puzzle-no" class="muted"></span></h1>
+    <nav class="modes" aria-label="Game mode">
+      <a id="tab-daily" href="./">Daily</a>
+      <a id="tab-unlimited" href="./?mode=unlimited">Unlimited</a>
+    </nav>
     <button id="help-btn" class="icon-btn" aria-label="How to play">?</button>
     <button id="stats-btn" class="icon-btn" aria-label="Statistics">▤</button>
   </header>
@@ -28,32 +32,37 @@
     <section id="result" class="result" hidden>
       <h2 id="result-title"></h2>
       <p id="result-grid" class="grid"></p>
-      <button id="share-btn" class="primary">Share result</button>
+      <div class="actions">
+        <button id="share-btn" class="primary">Share result</button>
+        <button id="new-game-btn" class="primary" hidden>New game</button>
+      </div>
       <p class="muted small" id="next-in"></p>
+      <p class="muted small daily-only">Can't wait? <a href="./?mode=unlimited">Play unlimited games</a>.</p>
     </section>
   </main>
 
   <dialog id="help">
     <h2>How to play</h2>
-    <p>Every day there are <strong>8 historical events</strong>. The first one starts on the timeline for you.</p>
+    <p>Each game has <strong>20 historical events</strong>. The first one starts on the timeline for you.</p>
     <p>Flip the next card, then <strong>drag it</strong> into the gap where it belongs. Earliest events go at the top. You can also tap a gap to place the card.</p>
-    <p>If you get it wrong, the card moves to its real place and is marked red. Place all 7 cards to finish.</p>
+    <p>If you get it wrong, the card moves to its real place and is marked red. Place all 19 cards to finish.</p>
+    <p><strong>Daily</strong>: everyone gets the same events, and a new set arrives at midnight.<br><strong>Unlimited</strong>: a fresh random set whenever you like.</p>
     <p class="muted small">Wars and other long events go by the year they began.</p>
-    <p class="muted small">Events come from Wikidata and link to Wikipedia. A new puzzle starts at midnight, your local time.</p>
+    <p class="muted small">Events come from Wikidata and link to Wikipedia.</p>
     <form method="dialog"><button class="primary">Play</button></form>
   </dialog>
 
   <dialog id="stats">
-    <h2>Statistics</h2>
+    <h2 id="stats-title">Statistics</h2>
     <div class="stat-row">
       <div><b id="st-played">0</b><span>Played</span></div>
-      <div><b id="st-avg">0</b><span>Avg score</span></div>
-      <div><b id="st-streak">0</b><span>Streak</span></div>
-      <div><b id="st-best">0</b><span>Best streak</span></div>
+      <div><b id="st-avg">0</b><span>Avg correct</span></div>
+      <div><b id="st-third">0</b><span id="st-third-label">Streak</span></div>
+      <div><b id="st-fourth">0</b><span id="st-fourth-label">Best streak</span></div>
     </div>
     <h3>Score distribution</h3>
     <div id="st-dist" class="dist"></div>
-    <p class="muted small">Your streak is how many days in a row you have played.</p>
+    <p class="muted small daily-only">Your streak is how many days in a row you have played.</p>
     <form method="dialog"><button class="primary">Close</button></form>
   </dialog>
 
